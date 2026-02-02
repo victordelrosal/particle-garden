@@ -1,0 +1,106 @@
+<!-- Particle Garden — single-file micro-app
+     Author: Pascal (on behalf of Victor)
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Particle Garden</title>
+<style>
+  html,body{height:100%;margin:0;background:#081226;color:#e6eef6;font-family:Inter,system-ui,Arial}
+  .wrap{display:flex;gap:16px;padding:18px}
+  .canvas{flex:1;min-height:60vh;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#081226,#062034);box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+  .panel{width:320px;padding:12px;background:rgba(255,255,255,0.02);border-radius:12px}
+  label{font-size:13px;color:#9aa4b2}
+  input[type=range]{width:100%}
+  .row{display:flex;gap:8px;margin-top:8px}
+  button{background:#5eead4;border:none;padding:8px 10px;border-radius:8px;color:#06211a;font-weight:700;cursor:pointer}
+  .footer{padding:12px;color:#9aa4b2}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="canvas"><canvas id="c"></canvas></div>
+  <div class="panel">
+    <h3>Particle Garden</h3>
+    <label>Particles: <span id="count">200</span></label>
+    <input id="n" type="range" min="50" max="1000" value="200" />
+    <label>Size: <span id="size">3</span></label>
+    <input id="sizeR" type="range" min="1" max="8" value="3" />
+    <label>Gravity: <span id="grav">0.05</span></label>
+    <input id="g" type="range" min="-0.5" max="0.5" step="0.01" value="0.05" />
+    <label>Palette</label>
+    <select id="palette">
+      <option value="mint">Mint</option>
+      <option value="sun">Sunset</option>
+      <option value="neon">Neon</option>
+      <option value="pastel">Pastel</option>
+    </select>
+    <div class="row">
+      <button id="regen">Regenerate</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div style="margin-top:12px">
+      <label><input id="attract" type="checkbox" /> Attractor (mouse)</label>
+    </div>
+    <div class="footer">Move your mouse to attract particles. Click regenerate to respawn.</div>
+  </div>
+</div>
+<script>
+// Simple particle playground
+const cvs=document.getElementById('c'), ctx=cvs.getContext('2d');
+function resize(){cvs.width=cvs.clientWidth;cvs.height=cvs.clientHeight}
+window.addEventListener('resize', resize); resize();
+let mouse={x:0,y:0,down:false}, attract=false;
+cvs.addEventListener('mousemove', e=>{const r=cvs.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top});
+cvs.addEventListener('mousedown', ()=>mouse.down=true);cvs.addEventListener('mouseup', ()=>mouse.down=false);
+const ui = {n:document.getElementById('n'), sizeR:document.getElementById('sizeR'), g:document.getElementById('g'), palette:document.getElementById('palette'), regen:document.getElementById('regen'), clear:document.getElementById('clear'), attractChk:document.getElementById('attract')};
+const countLabel=document.getElementById('count'), sizeLabel=document.getElementById('size'), gravLabel=document.getElementById('grav');
+ui.n.addEventListener('input', ()=>{countLabel.textContent=ui.n.value; resetParticles()});
+ui.sizeR.addEventListener('input', ()=>{sizeLabel.textContent=ui.sizeR.value});
+ui.g.addEventListener('input', ()=>{gravLabel.textContent=ui.g.value});
+ui.attractChk.addEventListener('change', ()=>{attract=ui.attractChk.checked});
+ui.regen.addEventListener('click', resetParticles);
+ui.clear.addEventListener('click', ()=>{particles=[]});
+
+function paletteColors(name){
+  if(name==='mint')return ['#5eead4','#34d399','#10b981','#06b6d4','#0ea5e9'];
+  if(name==='sun')return ['#ffb86b','#ff7b6b','#ff5d8f','#ff8fab','#ffd1dc'];
+  if(name==='neon')return ['#39ff14','#0ff','magenta','#ff0','#f0f'];
+  return ['#ffd6e0','#c7f0d8','#dbe7ff','#fff0c2','#e8d7ff'];
+}
+
+let particles=[];
+function resetParticles(){
+  particles=[]; const n=parseInt(ui.n.value); for(let i=0;i<n;i++){particles.push({x:Math.random()*cvs.width,y:Math.random()*cvs.height, vx:(Math.random()-0.5)*1.2, vy:(Math.random()-0.5)*1.2, r:parseFloat(ui.sizeR.value), col:randColor()})}
+}
+function randColor(){const pal=paletteColors(ui.palette.value);return pal[Math.floor(Math.random()*pal.length)]}
+
+function step(){
+  ctx.fillStyle='rgba(2,6,23,0.2)'; ctx.fillRect(0,0,cvs.width,cvs.height);
+  const g=parseFloat(ui.g.value);
+  for(let p of particles){
+    if(attract){const dx=mouse.x-p.x, dy=mouse.y-p.y; const d=Math.max(20,Math.hypot(dx,dy)); const f= (mouse.down?120:60)/ (d*d); p.vx += dx * f; p.vy += dy * f; }
+    p.vy += g; p.x += p.vx; p.y += p.vy;
+    // bounds
+    if(p.x<0){p.x=0; p.vx*=-0.6} if(p.x>cvs.width){p.x=cvs.width; p.vx*=-0.6}
+    if(p.y<0){p.y=0; p.vy*=-0.6} if(p.y>cvs.height){p.y=cvs.height; p.vy*=-0.6}
+    // draw
+    ctx.beginPath(); ctx.fillStyle=p.col; ctx.globalAlpha=0.95; ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function loop(){step(); requestAnimationFrame(loop)}
+
+// initialize
+resetParticles(); loop();
+
+// update palette recolor on change
+ui.palette.addEventListener('change', ()=>{for(let p of particles)p.col=randColor()});
+
+// responsive: when canvas size changes, respawn
+new ResizeObserver(()=>{resize(); resetParticles();}).observe(cvs);
+</script>
+</body>
+</html>
